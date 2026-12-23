@@ -474,4 +474,4 @@ Use `if: success() || failure()` instead of `always()`:
 | `packages/playwright-orchestrator/tsconfig.json` | Package TypeScript config |
 | `turbo.json`                                     | Workspace task graph      |
 | `biome.json`                                     | Workspace linter config   |
-| `Makefile`                                       | Common commands           |
+| `mise.toml`                                      | Tools and common tasks    |

@@ -21,6 +21,46 @@ The system SHALL provide `@nsxbet/jest-orchestrator` as a public npm package tha
 - **WHEN** the consumer runs the orchestrator pipeline
 - **THEN** discovery and exact shard execution SHALL be supported
 
+#### Scenario: Supported runtimes
+
+- **GIVEN** Node.js 20 or later, and a project that uses CommonJS or native ES modules
+- **WHEN** the consumer runs `discover`, `assign`, and `run-shard`
+- **THEN** every command SHALL work
+
+#### Scenario: Project setup files
+
+- **GIVEN** a Jest project configures `setupFilesAfterEnv` directly, through a preset, per entry of `projects`, or through the Jest arguments
+- **WHEN** a Jest shard executes
+- **THEN** each resolved setup file of that project SHALL run once per test file, in its configured order
+- **AND** the selection shim SHALL run before them
+
+### Requirement: Jest shard exit code
+
+`run-shard` SHALL report the outcome of the whole shard, over all Jest batches, through its exit code. When Jest completes, it SHALL write the timing artifact and the requested report before it exits.
+
+#### Scenario: Test failure
+
+- **GIVEN** a shard executes exactly its assigned tests
+- **WHEN** a test fails, a suite fails to run, or Jest reports failure for another reason in its report or its exit code
+- **THEN** `run-shard` SHALL exit with code `1`
+
+#### Scenario: Execution mismatch
+
+- **WHEN** the executed tests differ from the assigned tests, with or without test failures
+- **THEN** `run-shard` SHALL list every mismatch and every test failure
+- **AND** it SHALL exit with code `2`
+
+#### Scenario: Incomplete Jest run
+
+- **WHEN** Jest cannot start or does not complete with a valid report
+- **THEN** `run-shard` SHALL exit with code `2` without a timing artifact
+
+#### Scenario: Shard without tests
+
+- **GIVEN** a shard plan has no tests
+- **WHEN** `run-shard` executes it
+- **THEN** it SHALL exit with code `0` without starting Jest
+
 ### Requirement: Jest assignment granularity and timing learning
 
 The Jest orchestrator SHALL support file-level assignment by default and test-level assignment on request. It SHALL use historical per-test timings when present, estimate unknown durations consistently with the repository's orchestration behavior, and merge shard timings with EMA smoothing.

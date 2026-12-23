@@ -109,37 +109,33 @@ function spawnJestCapture(
   jestBin: string | undefined,
   timeoutMs: number,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  const { promise, resolve, reject } = Promise.withResolvers<{
-    code: number;
-    stdout: string;
-    stderr: string;
-  }>();
-  const bin = jestBin ?? resolveJestBin(cwd);
-  const child = spawn(bin, args, {
-    cwd,
-    stdio: ["ignore", "pipe", "pipe"],
+  return new Promise((resolve, reject) => {
+    const bin = jestBin ?? resolveJestBin(cwd);
+    const child = spawn(bin, args, {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new DiscoveryError(`discovery run timed out after ${formatDuration(timeoutMs)}`, ""));
+    }, timeoutMs);
+    child.stdout.on("data", (d: Buffer) => {
+      stdout += d.toString();
+    });
+    child.stderr.on("data", (d: Buffer) => {
+      stderr += d.toString();
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, stdout, stderr });
+    });
   });
-  let stdout = "";
-  let stderr = "";
-  const timer = setTimeout(() => {
-    child.kill("SIGKILL");
-    reject(new DiscoveryError(`discovery run timed out after ${formatDuration(timeoutMs)}`, ""));
-  }, timeoutMs);
-  child.stdout.on("data", (d: Buffer) => {
-    stdout += d.toString();
-  });
-  child.stderr.on("data", (d: Buffer) => {
-    stderr += d.toString();
-  });
-  child.on("error", (err) => {
-    clearTimeout(timer);
-    reject(err);
-  });
-  child.on("close", (code) => {
-    clearTimeout(timer);
-    resolve({ code: code ?? -1, stdout, stderr });
-  });
-  return promise;
 }
 
 /**

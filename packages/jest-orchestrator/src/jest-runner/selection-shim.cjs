@@ -1,7 +1,7 @@
 /**
  * Jest selection shim: exact per-test selection without regex patterns.
  *
- * Loaded via `setupFilesAfterEnv` (once per test file). Reads the
+ * Added to `setupFilesAfterEnv` by test-runner.cjs (once per test file). Reads the
  * selection manifest from `JEST_ORCHESTRATOR_SELECTION` (path to a JSON
  * file, avoiding argv limits), registers a circus event handler through
  * the public `Symbol.for('EVENT_HANDLERS')` registry, and at `run_start`
@@ -18,9 +18,9 @@
 /* eslint-disable */
 // biome-ignore-all lint: loaded by jest, must stay CJS with loose requires
 
-const fs = require('fs');
+const fs = require("fs");
 
-const SELECTION_ENV = 'JEST_ORCHESTRATOR_SELECTION';
+const SELECTION_ENV = "JEST_ORCHESTRATOR_SELECTION";
 
 /**
  * @param {string | undefined} manifestPath
@@ -29,7 +29,7 @@ const SELECTION_ENV = 'JEST_ORCHESTRATOR_SELECTION';
 function loadSelection(manifestPath) {
   const selection = new Map();
   if (!manifestPath) return selection;
-  const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const raw = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   for (const entry of raw.selection) {
     let set = selection.get(entry.file);
     if (!set) {
@@ -69,11 +69,11 @@ function register() {
   // runs in a sandboxed module registry, so its handlers array is not
   // the runner's (verified empirically: unselected tests execute and
   // verification fails). Jest 29 is therefore unsupported — fail fast.
-  const handlers = globalThis[Symbol.for('EVENT_HANDLERS')];
+  const handlers = globalThis[Symbol.for("EVENT_HANDLERS")];
   if (!Array.isArray(handlers)) {
     throw new Error(
       'jest-orchestrator: Symbol.for("EVENT_HANDLERS") registry not found. ' +
-        'jest-orchestrator requires Jest 30+ with jest-circus (the default runner).',
+        "jest-orchestrator requires Jest 30+ with jest-circus (the default runner).",
     );
   }
   const addHandler = (fn) => {
@@ -81,7 +81,7 @@ function register() {
   };
 
   addHandler(function orchestratorSelection(event, state) {
-    if (event.name !== 'run_start' || !state || !state.rootDescribeBlock) {
+    if (event.name !== "run_start" || !state || !state.rootDescribeBlock) {
       return;
     }
     // Without an orchestrator selection for THIS file, every test must
@@ -94,7 +94,7 @@ function register() {
     // forcing 'only' preserves exactly what discovery reported.
     const walk = (block) => {
       for (const child of block.children) {
-        if (child.type === 'test') {
+        if (child.type === "test") {
           if (!allowed) continue;
           // Same algorithm as jest-circus getTestID: name path minus the
           // root block, joined by single spaces.
@@ -105,17 +105,17 @@ function register() {
             p = p.parent;
           }
           names.shift();
-          const fullName = names.join(' ');
+          const fullName = names.join(" ");
           // Preserve author-declared semantics: a test.skip / test.todo
           // that IS selected keeps its original mode (it must not be
           // resurrected by force-'only'). Only mode-less tests get the
           // only/skip decision.
           child.mode =
-            child.mode === 'skip' || child.mode === 'todo'
+            child.mode === "skip" || child.mode === "todo"
               ? child.mode
               : allowed.has(fullName)
-                ? 'only'
-                : 'skip';
+                ? "only"
+                : "skip";
         } else {
           walk(child);
         }

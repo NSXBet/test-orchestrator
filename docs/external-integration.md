@@ -38,8 +38,8 @@ The orchestrator provides GitHub Actions that you can reference directly in your
 
 ## Versioning
 
-- `@v0.2.1`: the last release, with the actions of Playwright and Jest. This page uses it.
-- `@v0`: moves with the releases. Today it is the same commit as `v0.2.1`.
+- `@v0.2.1`: has the actions of Playwright and Jest. This page uses it.
+- `@v0`: moves with the releases.
 - `@v2`: Playwright only, and older than `v0.2.1`. Its `get-shard` gives an empty shard to the native `--shard` option.
 - `@main`: the current code, not a release.
 

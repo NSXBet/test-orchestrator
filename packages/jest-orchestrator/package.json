@@ -57,7 +57,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -b && cp src/jest-runner/selection-shim.js dist/selection-shim.js",
+    "build": "tsc -b && cp -R src/jest-runner dist/",
     "dev": "tsc -b --watch",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "lint": "oxlint src __tests__ bin",

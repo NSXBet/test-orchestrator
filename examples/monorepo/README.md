@@ -47,7 +47,7 @@ When `testDir` differs from `rootDir` (common in monorepos), the orchestrator co
 
 ```bash
 # From playwright-orchestrator root
-make act-e2e-monorepo
+mise run act-e2e-monorepo
 ```
 
 This runs the full Playwright E2E workflow locally using Act, which simulates the GitHub Actions environment.
@@ -65,6 +65,6 @@ npm install
 npm run test:jest # exits non-zero because failing.spec.ts is intentional
 ```
 
-Run `make act-e2e-jest-monorepo` from the repository root for the tarball-based Jest
+Run `mise run act-e2e-jest-monorepo` from the repository root for the tarball-based Jest
 orchestration workflow. It treats the fixture's intentional test failure as executed
 coverage, while a selection-verification failure still fails the workflow.

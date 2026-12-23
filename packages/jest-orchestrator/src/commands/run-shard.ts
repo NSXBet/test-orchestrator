@@ -9,7 +9,7 @@ import {
 
 export default class RunShard extends Command {
   static override description =
-    "Run one shard: executes exactly its assigned tests via the selection shim (no regex patterns), verifies exact coverage, and writes a timing artifact";
+    "Run one shard: executes exactly its assigned tests via the selection shim (no regex patterns), verifies exact coverage, and writes a timing artifact. Exits 1 when a test fails and 2 when the shard did not run as planned";
 
   static override examples = [
     "<%= config.bin %> run-shard --root . --assignment assignment.json --shard 1 --output shard-1-timing.json",
@@ -61,7 +61,7 @@ export default class RunShard extends Command {
       root: flags.root,
       plan,
       jestArgs: flags["jest-args"] ?? [],
-    });
+    }).catch((error: Error) => this.error(error, { exit: 2 }));
 
     if (flags["report-output"] && result.report) {
       fs.writeFileSync(flags["report-output"], `${JSON.stringify(result.report, null, 2)}\n`);
@@ -75,7 +75,10 @@ export default class RunShard extends Command {
     fs.writeFileSync(flags.output, `${JSON.stringify(artifact, null, 2)}\n`);
 
     if (!result.ok) {
-      for (const p of result.problems) this.error(p);
+      // A mismatch wins over a test failure: the results are incomplete.
+      this.error([...result.problems, ...result.failures].join("\n"), {
+        exit: result.problems.length > 0 ? 2 : 1,
+      });
     }
     this.log(
       `shard ${plan.shard}: ${result.measurements.length} tests executed and verified -> ${flags.output}`,

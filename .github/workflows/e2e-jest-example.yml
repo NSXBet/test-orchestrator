@@ -143,8 +143,9 @@ jobs:
             --shard ${{ matrix.shard }} \
             --output shard-timing-${{ matrix.shard }}.json \
             --report-output report-shard-${{ matrix.shard }}.json || SHARD_EXIT=$?
-          # Verification failures exit 2: keep artifact flow alive so
-          # timing merge still runs, but mark the job failed.
+          # Test failures exit 1 and verification failures exit 2: keep
+          # artifact flow alive so timing merge still runs, but mark the
+          # job failed.
           exit $SHARD_EXIT
 
       - name: Annotate failures and append shard summary

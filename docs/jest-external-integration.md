@@ -11,14 +11,14 @@ orchestrator's `run-shard` command loads an exact allowlist shim before test
 execution. It selects `(file, fullName)` pairs exactly, then verifies after the
 run that every assigned test occurrence ran and no unassigned occurrence did.
 
-> **Requirements:** Jest 30+ with the default jest-circus runner, Node 22+, and
+> **Requirements:** Jest 30+ with the default jest-circus runner, Node 20+, and
 > a project-local Jest installation.
 
 The [README](../README.md#jest) has the same flow as plain commands, for any CI. This
 page has a complete workflow for GitHub Actions, every action, and the cases that need
 more.
 
-The actions are at `@v0.2.1`, the last release. The release workflow can move a tag:
+The actions are at `@v0.2.1`. The release workflow can move a tag:
 to get a version that never changes, use the commit
 `27dc8c7bb966f7f65a9027a6812148a072880016`. The tag does not choose the version of
 the CLI: `setup-jest-orchestrator` installs the newest one, unless you pass `version`.
@@ -137,9 +137,9 @@ jobs:
             --output shard-timing-${{ matrix.shard }}.json \
             --report-output shard-report-${{ matrix.shard }}.json
 
-      # run-shard exits with 0 when a test fails, so read the report.
       # A shard without tests writes no report.
-      - name: Fail the job when a test failed
+      - name: Annotate the failures
+        if: success() || failure()
         run: |
           REPORT=shard-report-${{ matrix.shard }}.json
           if [ -f "$REPORT" ]; then
@@ -147,7 +147,6 @@ jobs:
               --assignment .orchestration/assignment.json \
               --shard ${{ matrix.shard }} \
               --summary-append "$GITHUB_STEP_SUMMARY"
-            jq -e .success "$REPORT"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -267,27 +266,22 @@ to install its exact selection shim, so it owns the resulting JSON report. It
 simultaneously executes the assigned tests, verifies exact coverage, and writes
 the per-shard timing artifact.
 
-- Test failures do not change the exit code: `run-shard` exits with `0` when every
-  planned test ran, passed or failed. Read `success` in the `--report-output` file to
-  fail the job, as the workflow above does.
+- A failed test, or a suite that failed to run, exits with `1`. The timing artifact and
+  the report are written first, so give the next steps the condition
+  `if: success() || failure()`, as the workflow above does.
 - A planned test that did not run, or one outside the plan that did, exits with `2`.
+  The same code means that Jest could not finish; then there is no artifact.
+- Before version 0.3.0, a failed test exited with `0`.
 - A shard without tests exits with `0`, and writes the timing artifact but no report.
 - Static `test.skip` and `test.todo` entries remain in the plan but do not add a
   timing measurement because Jest does not execute them.
 
 ### Setup files
 
-`run-shard` starts Jest with `--setupFilesAfterEnv` to load its selection file. That
-option replaces the `setupFilesAfterEnv` of your Jest config, so your own setup does
-not run. Pass your files again, and Jest loads both:
-
-```sh
-jest-orchestrator run-shard --root . \
-  --assignment .orchestration/assignment.json \
-  --shard 1 \
-  --output shard-timing-1.json \
-  --jest-args "--setupFilesAfterEnv ./jest.setup.js"
-```
+The `setupFilesAfterEnv` files of your Jest config run as usual, after the selection
+shim of `run-shard`. Before version 0.3.0 they did not run, unless you passed them again
+with `--jest-args "--setupFilesAfterEnv ./jest.setup.js"`. That still works, and you can
+remove it.
 
 ### `annotate`
 

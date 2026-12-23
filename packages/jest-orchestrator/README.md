@@ -2,7 +2,7 @@
 
 Intelligent Jest test distribution across CI shards using historical timing data.
 
-**Requires Jest 30+ with the default jest-circus runner.**
+**Requires Node.js 20+ and Jest 30+ with the default jest-circus runner.**
 
 ## The Problem
 
@@ -52,7 +52,7 @@ still providing a deterministic cold-start estimate.
 ### Exact Test Selection
 
 Jest has no equivalent to Playwright's `--test-list`. For test-level plans, the
-orchestrator loads a `setupFilesAfterEnv` shim that uses exact `(file,
+orchestrator adds a shim to `setupFilesAfterEnv` that uses exact `(file,
 fullName)` allowlist membership, not regex matching. Unassigned tests are
 marked skipped before execution and a bidirectional post-run check fails if a
 selected test is missed or an unselected one runs. When generating a GitHub
@@ -61,6 +61,12 @@ accurately distinguished from tests selected for another shard.
 
 That means names such as `should login`, `should login with SSO`, `Should
 Login`, `regex \\d+`, `$100`, and `A | B` remain distinct and safe.
+
+Your own `setupFilesAfterEnv` files still run, once each and in their order,
+also with presets and for every entry of `projects`. The shim runs before them,
+so a setup file that mocks `fs` or replaces `expect` cannot break the selection.
+You do not need to pass `--setupFilesAfterEnv` through `--jest-args`. If you do,
+Jest uses that list instead of the one in your config.
 
 ## Quick Start
 
@@ -179,6 +185,24 @@ backend to persist `jest-timing.json` between workflow runs. See the complete
 
 Run `jest-orchestrator <command> --help` for complete flag documentation.
 
+### `run-shard` Exit Codes
+
+| Code | Meaning                                                                     | Timing artifact and report |
+| ---- | --------------------------------------------------------------------------- | -------------------------- |
+| `0`  | Every assigned test ran and passed, or the shard has no tests               | Written                    |
+| `1`  | A test failed, a suite failed to run, or Jest failed for another reason     | Written                    |
+| `2`  | The tests that ran are not the assigned ones, with or without test failures | Written                    |
+| `2`  | Jest could not complete the run, or the command received invalid input      | Not written                |
+
+Other Jest reasons include an unmet `coverageThreshold` and a reporter that
+sets a failing exit code. In GitHub Actions, give
+the steps after `run-shard` (artifact upload, `annotate`, merge job) the condition
+`if: success() || failure()` so that they also run when a test fails.
+A shard with no tests writes an empty timing artifact and no report.
+
+Do not use Jest's `bail` option with `run-shard`: Jest then stops at the first
+failure without a report, so the command exits with `2` and writes no timings.
+
 ## Library API
 
 ```ts
@@ -191,13 +215,13 @@ keys are canonical base64url JSON so titles can contain arbitrary characters.
 ## Development
 
 ```bash
-make install               # Install workspace dependencies
-make lint                  # Lint both packages
-make typecheck             # Type-check both packages
-make test                  # Run both package test suites
-make build                 # Build both packages
-make act-e2e-jest          # Run the basic Jest E2E workflow locally
-make act-e2e-jest-monorepo # Run the tarball-based Jest monorepo E2E workflow
+mise run setup                 # Install workspace dependencies
+mise run lint                  # Lint both packages
+mise run typecheck             # Type-check both packages
+mise run test                  # Run both package test suites
+mise run build                 # Build both packages
+mise run act-e2e-jest          # Run the basic Jest E2E workflow locally
+mise run act-e2e-jest-monorepo # Run the tarball-based Jest monorepo E2E workflow
 ```
 
 ## Cache Strategy

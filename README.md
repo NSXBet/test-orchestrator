@@ -27,19 +27,18 @@ Two command-line tools, one for Playwright and one for Jest, that split a test s
 | Your suite | Package                                                               | It needs                             | It splits by                                            | Status       |
 | ---------- | --------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------- | ------------ |
 | Playwright | [`@nsxbet/playwright-orchestrator`](packages/playwright-orchestrator) | Playwright 1.56 or newer, Node.js 20 | Test, and it tries to keep the tests of a file together | Stable       |
-| Jest       | [`@nsxbet/jest-orchestrator`](packages/jest-orchestrator)             | Jest 30 with jest-circus, Node.js 22 | File, or test with `--level test`                       | Experimental |
+| Jest       | [`@nsxbet/jest-orchestrator`](packages/jest-orchestrator)             | Jest 30 with jest-circus, Node.js 20 | File, or test with `--level test`                       | Experimental |
 
 Both packages are public on npmjs.com, so you can install them without a token or an account.
 
-They work in any CI: every command reads and writes files. Your CI must provide parallel jobs, a number for each shard, a way to pass files between jobs, and a place to keep the timings file for the next run. The examples also use `jq`.
+They work in any CI: every command reads and writes files. Your CI must provide parallel jobs, a number for each shard, a way to pass files between jobs, and a place to keep the timings file for the next run. The Playwright example also uses `jq`.
 
 Check these limits first:
 
 - **You store the timings.** The tools do not upload anything. Keep one JSON file between runs, in the cache of your CI for example.
 - **The first run has no timings.** Each test counts as 30 seconds in Playwright and 10 seconds in Jest, so the split is by number of tests.
 - **Playwright: plan one project at a time.** The plan does not record the project. With two projects in one list, the same test can go to two shards and run twice.
-- **Jest: a failed test does not fail `run-shard`.** The command exits with 0. The [example](#jest) reads the report to fail the job.
-- **Jest: your setup files and the path of the code need care.** The [notes below the example](#jest) say how.
+- **Jest: use the same path in every job.** The plan and the timings have absolute paths, so timings from your machine do not match the ones of the CI.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-playwright-dark.svg">
@@ -89,18 +88,17 @@ npx jest-orchestrator discover --root . --output tests.json
 npx jest-orchestrator assign --manifest tests.json --timings timings.json --shards 4 --output plan.json
 
 # 2. Four parallel jobs, each with its own SHARD, from 1 to 4
-npx jest-orchestrator run-shard --root . --assignment plan.json --shard $SHARD --output times-$SHARD.json --report-output report.json
-test ! -f report.json || jq -e .success report.json
+npx jest-orchestrator run-shard --root . --assignment plan.json --shard $SHARD --output times-$SHARD.json
 
 # 3. One job updates the timings
 npx jest-orchestrator merge-timing --existing timings.json --new times-*.json --output timings.json
 ```
 
-- **Keep the `jq` line.** `run-shard` exits with 0 when a test fails, and this line fails the job. A shard without tests writes no report, and passes.
-- **Check out the code at the same path in every job.** The plan and the timings have absolute paths, so timings from your machine do not match the ones of the CI.
-- **Pass your setup files again.** `run-shard` replaces the `setupFilesAfterEnv` of your config: [how to do it](docs/jest-external-integration.md#setup-files).
+`run-shard` writes the times first, and then its exit code says how the shard went:
 
-`run-shard` compares what Jest executed with the plan. It exits with 2 when a planned test did not run, or when another one did.
+- **0:** every planned test ran and passed, or the shard has no tests.
+- **1:** a test failed. Pass the times to job 3 anyway, or they are lost.
+- **2:** Jest did not run exactly the planned tests, or could not finish.
 
 The [Jest guide](docs/jest-external-integration.md) has custom configs, monorepos, and how to show failures as GitHub annotations.
 

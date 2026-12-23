@@ -151,6 +151,7 @@ describe("empty shard plans", () => {
       shard: 5,
       ok: true,
       problems: [],
+      failures: [],
       measurements: [],
       report: undefined,
     });

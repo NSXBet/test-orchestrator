@@ -138,7 +138,8 @@ jobs:
 
       - name: Start Verdaccio
         run: |
-          bun install -g verdaccio
+          # Verdaccio 7 needs Node.js 24, and the runner has 22.
+          bun install -g verdaccio@6.11.4
           mkdir -p verdaccio/storage
           verdaccio --config verdaccio/config.yaml &
           sleep 5

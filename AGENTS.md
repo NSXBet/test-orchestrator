@@ -22,7 +22,7 @@ Instructions for AI coding assistants working on this project.
    - `openspec-apply-change` to implement an approved change;
    - `openspec-archive-change` to archive a completed, deployed change.
 2. Read `openspec/project.md` for conventions and check `openspec/changes/` for active proposals.
-3. Run `make lint && make typecheck` to verify setup.
+3. Run `mise run lint && mise run typecheck` to verify setup.
 
 ## Code Style
 
@@ -259,9 +259,9 @@ export default class MyCommand extends Command {
 ### Running Quality Checks
 
 ```bash
-make lint       # Check linting
-make typecheck  # Check types
-make test       # Run tests
+mise run lint       # Check linting
+mise run typecheck  # Check types
+mise run test       # Run tests
 ```
 
 ## OpenSpec Workflow
@@ -281,7 +281,7 @@ When adding features or making significant changes:
 1. Read the proposal and tasks
 2. Implement in order
 3. Update task checkboxes
-4. Run `make lint && make typecheck && make test`
+4. Run `mise run lint && mise run typecheck && mise run test`
 
 ## Testing
 
@@ -295,10 +295,10 @@ bun test packages/playwright-orchestrator/__tests__/foo.ts   # Specific file
 ### Local E2E Testing
 
 ```bash
-make act-test           # Runs CI workflow locally with Act (lint, test, build)
-make act-publish        # Runs publish test locally with Act (Verdaccio)
-make act-e2e            # Runs E2E example workflow with Act
-make act-e2e-monorepo   # Runs E2E monorepo workflow with Act
+mise run act-test           # Runs CI workflow locally with Act (lint, test, build)
+mise run act-publish        # Runs publish test locally with Act (Verdaccio)
+mise run act-e2e            # Runs E2E example workflow with Act
+mise run act-e2e-monorepo   # Runs E2E monorepo workflow with Act
 ```
 
 ### E2E Monorepo Testing

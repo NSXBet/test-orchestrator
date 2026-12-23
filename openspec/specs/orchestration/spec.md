@@ -168,7 +168,7 @@ The system SHALL support local CI testing using Act.
 #### Scenario: Deterministic two-run test
 
 - **GIVEN** no existing timing data
-- **WHEN** `make act-test` is executed
+- **WHEN** `mise run act-test` is executed
 - **THEN** Run 1 uses fallback distribution
 - **AND** Run 2 uses timing-based distribution
 - **AND** timing data is persisted between runs

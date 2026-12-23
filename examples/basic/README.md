@@ -87,4 +87,4 @@ bun run build -- --filter=@nsxbet/jest-orchestrator
 ./packages/jest-orchestrator/bin/run.js run-shard --root examples/basic --assignment jest-assignment.json --shard 1 --output shard-timing-1.json
 ```
 
-Run `make act-e2e-jest` to exercise the complete cached-timing GitHub Actions pipeline locally.
+Run `mise run act-e2e-jest` to exercise the complete cached-timing GitHub Actions pipeline locally.

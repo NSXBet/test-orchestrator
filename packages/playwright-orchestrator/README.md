@@ -211,18 +211,18 @@ playwright-orchestrator assign --test-list test-list.json --shards 4 --file-affi
 ## Development
 
 ```bash
-make install    # Install dependencies
-make lint       # Biome linter
-make typecheck  # TypeScript
-make test       # Bun test
-make build      # Build
-make act-test   # Run CI locally (requires Act)
+mise run setup      # Install dependencies
+mise run lint       # Biome linter
+mise run typecheck  # TypeScript
+mise run test       # Bun test
+mise run build      # Build
+mise run act-test   # Run CI locally (requires Act)
 ```
 
 ## E2E Testing
 
 ```bash
-make act-e2e-monorepo   # Run E2E monorepo workflow with Act
+mise run act-e2e-monorepo   # Run E2E monorepo workflow with Act
 ```
 
 The E2E workflow tests the complete orchestration cycle:

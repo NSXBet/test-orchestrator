@@ -4,6 +4,26 @@ This guide explains how to integrate the playwright-orchestrator into your own G
 
 **Requires Playwright 1.56+** (uses `--test-list` for pre-execution filtering)
 
+The [README](../README.md#playwright) has the same flow as plain commands, for any CI. This page has a complete workflow for GitHub Actions, every action, and the cases that need more.
+
+## Playwright configuration
+
+The orchestrator needs no fixture and no reporter of its own. It reads the file of the JSON reporter:
+
+```ts
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  reporter: [["json", { outputFile: "results.json" }], ["html"]],
+});
+```
+
+Keep `results.json` outside `playwright-report/`. The HTML reporter empties its folder at the end of the run, so a JSON file in there is lost. `extract-timing` then only prints a warning, and no timings are ever saved.
+
+Plan one project at a time, with `--project` on the list and on the run. The plan does not record the project: with two projects in one list, the same test can go to two shards, and each of them runs it in both projects. For more projects, repeat the three jobs with another cache key and another artifact name.
+
 ## Overview
 
 The orchestrator provides GitHub Actions that you can reference directly in your workflows:
@@ -18,11 +38,16 @@ The orchestrator provides GitHub Actions that you can reference directly in your
 
 ## Versioning
 
-Actions are tagged to match the npm package version:
+- `@v0.2.1`: the last release, with the actions of Playwright and Jest. This page uses it.
+- `@v0`: moves with the releases. Today it is the same commit as `v0.2.1`.
+- `@v2`: Playwright only, and older than `v0.2.1`. Its `get-shard` gives an empty shard to the native `--shard` option.
+- `@main`: the current code, not a release.
 
-- `@v2` - Latest v2.x.x (recommended for stability)
-- `@v2.0.0` - Exact version (for reproducibility)
-- `@main` - Latest development (not recommended for production)
+The release workflow can move a tag. To get a version that never changes, use the commit: `27dc8c7bb966f7f65a9027a6812148a072880016` is `v0.2.1`.
+
+The tag does not choose the version of the CLI. `setup-orchestrator` installs the newest one from npm, unless you pass `version`.
+
+Use the name `NSXBet/test-orchestrator`. The repository was `NSXBet/playwright-orchestrator` before, and [GitHub does not redirect actions](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository) of a renamed repository: the workflow fails with `repository not found`.
 
 ## Workflow Architecture
 
@@ -76,7 +101,7 @@ jobs:
       - run: npm ci
 
       - name: Setup Orchestrator
-        uses: NSXBet/playwright-orchestrator/.github/actions/setup-orchestrator@v2
+        uses: NSXBet/test-orchestrator/.github/actions/setup-orchestrator@v0.2.1
 
       # YOU control cache location
       - name: Restore timing cache
@@ -89,11 +114,11 @@ jobs:
             playwright-timing-
 
       - name: Generate test list
-        run: npx playwright test --list --reporter=json > test-list.json
+        run: npx playwright test --list --reporter=json --project=chromium > test-list.json
 
       - name: Orchestrate tests
         id: orchestrate
-        uses: NSXBet/playwright-orchestrator/.github/actions/orchestrate@v2
+        uses: NSXBet/test-orchestrator/.github/actions/orchestrate@v0.2.1
         with:
           test-list: test-list.json
           timing-file: timing-data.json
@@ -122,7 +147,7 @@ jobs:
 
       # Action writes test-list file for --test-list flag
       - name: Get shard assignment
-        uses: NSXBet/playwright-orchestrator/.github/actions/get-shard@v2
+        uses: NSXBet/test-orchestrator/.github/actions/get-shard@v0.2.1
         id: shard
         with:
           test-list-files: ${{ needs.orchestrate.outputs.test-list-files }}
@@ -130,26 +155,30 @@ jobs:
           shards: ${{ env.SHARDS }}
 
       # Use --test-list for pre-execution filtering
-      # Falls back to native --shard=N/M if orchestration failed
+      # Falls back to native --shard=N/M if orchestration failed.
+      # With neither, the shard has no tests: a plain run would execute the whole suite.
       - name: Run Playwright tests
         run: |
           TEST_LIST_FILE="${{ steps.shard.outputs.test-list-file }}"
-          if [ -n "$TEST_LIST_FILE" ] && [ -f "$TEST_LIST_FILE" ]; then
-            npx playwright test --test-list "$TEST_LIST_FILE"
+          FALLBACK="${{ steps.shard.outputs.fallback-args }}"
+          if [ -n "$TEST_LIST_FILE" ]; then
+            npx playwright test --project=chromium --test-list "$TEST_LIST_FILE"
+          elif [ -n "$FALLBACK" ]; then
+            npx playwright test --project=chromium "$FALLBACK"
           else
-            npx playwright test ${{ steps.shard.outputs.fallback-args }}
+            echo "No tests for this shard"
           fi
 
       # Extract timing (runs unless cancelled)
       - name: Setup Orchestrator
         if: success() || failure()
-        uses: NSXBet/playwright-orchestrator/.github/actions/setup-orchestrator@v2
+        uses: NSXBet/test-orchestrator/.github/actions/setup-orchestrator@v0.2.1
 
       - name: Extract timing
         if: success() || failure()
-        uses: NSXBet/playwright-orchestrator/.github/actions/extract-timing@v2
+        uses: NSXBet/test-orchestrator/.github/actions/extract-timing@v0.2.1
         with:
-          report-file: playwright-report/results.json
+          report-file: results.json
           output-file: timing-shard-${{ matrix.shard }}.json
           shard: ${{ matrix.shard }}
           project: chromium
@@ -174,7 +203,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Setup Orchestrator
-        uses: NSXBet/playwright-orchestrator/.github/actions/setup-orchestrator@v2
+        uses: NSXBet/test-orchestrator/.github/actions/setup-orchestrator@v0.2.1
 
       - name: Restore timing cache
         uses: actions/cache/restore@v4
@@ -190,7 +219,7 @@ jobs:
           merge-multiple: true
 
       - name: Merge timing data
-        uses: NSXBet/playwright-orchestrator/.github/actions/merge-timing@v2
+        uses: NSXBet/test-orchestrator/.github/actions/merge-timing@v0.2.1
         with:
           existing-file: timing-data.json
           new-files: timing-shard-*.json
@@ -228,7 +257,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci
 
-      - uses: NSXBet/playwright-orchestrator/.github/actions/setup-orchestrator@v2
+      - uses: NSXBet/test-orchestrator/.github/actions/setup-orchestrator@v0.2.1
 
       - uses: actions/cache/restore@v4
         with:
@@ -236,9 +265,9 @@ jobs:
           key: playwright-timing-${{ github.ref_name }}
           restore-keys: playwright-timing-
 
-      - run: npx playwright test --list --reporter=json > test-list.json
+      - run: npx playwright test --list --reporter=json --project=chromium > test-list.json
 
-      - uses: NSXBet/playwright-orchestrator/.github/actions/orchestrate@v2
+      - uses: NSXBet/test-orchestrator/.github/actions/orchestrate@v0.2.1
         id: orchestrate
         with:
           test-list: test-list.json
@@ -258,7 +287,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium --with-deps
 
-      - uses: NSXBet/playwright-orchestrator/.github/actions/get-shard@v2
+      - uses: NSXBet/test-orchestrator/.github/actions/get-shard@v0.2.1
         id: shard
         with:
           test-list-files: ${{ needs.e2e-build.outputs.test-list-files }}
@@ -310,10 +339,13 @@ jobs:
           fi
 
           TEST_LIST_FILE="${{ steps.shard.outputs.test-list-file }}"
-          if [ -n "$TEST_LIST_FILE" ] && [ -f "$TEST_LIST_FILE" ]; then
-            npx playwright test --test-list "$TEST_LIST_FILE" $LAST_FAILED_FLAG
+          FALLBACK="${{ steps.shard.outputs.fallback-args }}"
+          if [ -n "$TEST_LIST_FILE" ]; then
+            npx playwright test --project=chromium --test-list "$TEST_LIST_FILE" $LAST_FAILED_FLAG
+          elif [ -n "$FALLBACK" ]; then
+            npx playwright test --project=chromium "$FALLBACK" $LAST_FAILED_FLAG
           else
-            npx playwright test ${{ steps.shard.outputs.fallback-args }} $LAST_FAILED_FLAG
+            echo "No tests for this shard"
           fi
 
       # --- save last-run for potential rerun ---
@@ -370,9 +402,9 @@ jobs:
       # Generate test list FROM the app directory
       - name: Generate test list
         working-directory: apps/web
-        run: npx playwright test --list --reporter=json > test-list.json
+        run: npx playwright test --list --reporter=json --project=chromium > test-list.json
 
-      - uses: NSXBet/playwright-orchestrator/.github/actions/orchestrate@v2
+      - uses: NSXBet/test-orchestrator/.github/actions/orchestrate@v0.2.1
         with:
           test-list: apps/web/test-list.json
           timing-file: timing-data.json
@@ -385,10 +417,13 @@ jobs:
         working-directory: apps/web
         run: |
           TEST_LIST_FILE="${{ steps.shard.outputs.test-list-file }}"
-          if [ -n "$TEST_LIST_FILE" ] && [ -f "$TEST_LIST_FILE" ]; then
-            npx playwright test --test-list "$TEST_LIST_FILE"
+          FALLBACK="${{ steps.shard.outputs.fallback-args }}"
+          if [ -n "$TEST_LIST_FILE" ]; then
+            npx playwright test --project=chromium --test-list "$TEST_LIST_FILE"
+          elif [ -n "$FALLBACK" ]; then
+            npx playwright test --project=chromium "$FALLBACK"
           else
-            npx playwright test ${{ steps.shard.outputs.fallback-args }}
+            echo "No tests for this shard"
           fi
 ```
 
@@ -396,14 +431,14 @@ The orchestrator automatically handles the `testDir` to `rootDir` path conversio
 
 ## Local Development
 
-Reproduce CI shard behavior locally:
+Install the CLI with `npm install --save-dev @nsxbet/playwright-orchestrator`, then reproduce a shard locally:
 
 ```bash
 # 1. Generate test list
 npx playwright test --list --reporter=json --project="chromium" > test-list.json
 
 # 2. Get shard distribution (includes testListFiles)
-playwright-orchestrator assign --test-list test-list.json --shards 4 --output-format json > result.json
+npx playwright-orchestrator assign --test-list test-list.json --shards 4 --output-format json > result.json
 
 # 3. Write test-list file for shard 1
 jq -r '.testListFiles."1"' result.json > shard-1.txt
@@ -431,7 +466,7 @@ npx playwright test --test-list shard-1.txt --project="chromium"
 Installs and caches the CLI.
 
 ```yaml
-- uses: NSXBet/playwright-orchestrator/.github/actions/setup-orchestrator@v2
+- uses: NSXBet/test-orchestrator/.github/actions/setup-orchestrator@v0.2.1
   with:
     version: "" # Optional: specific version (default: latest)
 ```
@@ -441,7 +476,7 @@ Installs and caches the CLI.
 Assigns tests to shards.
 
 ```yaml
-- uses: NSXBet/playwright-orchestrator/.github/actions/orchestrate@v2
+- uses: NSXBet/test-orchestrator/.github/actions/orchestrate@v0.2.1
   id: orchestrate
   with:
     test-list: test-list.json # Required: path to test list JSON
@@ -465,7 +500,7 @@ Assigns tests to shards.
 Writes a test-list file for a specific shard.
 
 ```yaml
-- uses: NSXBet/playwright-orchestrator/.github/actions/get-shard@v2
+- uses: NSXBet/test-orchestrator/.github/actions/get-shard@v0.2.1
   id: shard
   with:
     test-list-files: ${{ needs.orchestrate.outputs.test-list-files }}
@@ -485,14 +520,14 @@ is present in `test-list-files` with an empty value, `get-shard` returns
 `has-tests=false` with an empty `fallback-args`. Treat that shard as a
 successful no-op; do not run native Playwright sharding, which could execute
 tests outside the assignment. A missing shard key instead retains the native
-fallback, making a truncated assignment visible.
+fallback, making a truncated assignment visible. This is the behavior of `v0.2.1`, not of `v2`.
 
 ### extract-timing
 
 Extracts timing from Playwright reports.
 
 ```yaml
-- uses: NSXBet/playwright-orchestrator/.github/actions/extract-timing@v2
+- uses: NSXBet/test-orchestrator/.github/actions/extract-timing@v0.2.1
   with:
     report-file: ./results.json # Required: Playwright JSON report
     output-file: ./timing.json # Required: output path
@@ -505,7 +540,7 @@ Extracts timing from Playwright reports.
 Merges timing data with EMA smoothing.
 
 ```yaml
-- uses: NSXBet/playwright-orchestrator/.github/actions/merge-timing@v2
+- uses: NSXBet/test-orchestrator/.github/actions/merge-timing@v0.2.1
   with:
     existing-file: "" # Optional: existing timing data
     new-files: "timing-*.json" # Required: space-separated paths/globs
@@ -530,63 +565,24 @@ A valid empty shard is a successful no-op rather than a native fallback, preserv
 
 ## Cache Strategy for PRs
 
-GitHub Actions cache is branch-scoped: a PR branch can read from main's cache, but main cannot read from a PR branch's cache. This creates a challenge: timing data collected during PR runs is "lost" after merge.
+GitHub limits [which run can restore a cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache):
 
-### Recommended Pattern: Promote on Merge
+| The cache comes from | Who can restore it                           |
+| -------------------- | -------------------------------------------- |
+| A push to `main`     | Every run of `main` and of the pull requests |
+| A pull request       | Only the runs of the same pull request       |
 
-Use branch-specific cache keys with a promotion workflow:
+So let the workflow run on each push to `main`, as the one above does. That run saves the timings that every new pull request starts from:
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│ PR opened (branch: feature-x)                                   │
-├─────────────────────────────────────────────────────────────────┤
-│ 1. Restore: playwright-timing-feature-x-$project                │
-│    Fallback: playwright-timing-main-$project                    │
-│ 2. Run tests, collect timing                                    │
-│ 3. Save: playwright-timing-feature-x-$project-$run_id           │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼ (merge)
-┌─────────────────────────────────────────────────────────────────┐
-│ PR merged → promote-timing-cache workflow                       │
-├─────────────────────────────────────────────────────────────────┤
-│ 1. Restore: playwright-timing-feature-x-$project                │
-│ 2. Save: playwright-timing-main-$project-$run_id                │
-└─────────────────────────────────────────────────────────────────┘
+Push to main:   restore main's timings → run tests → save for main
+                                                         │
+                        ┌────────────────────────────────┘
+                        ▼
+Pull request:   restore its own timings, or main's → run tests → save for this pull request
 ```
 
-### Implementation
-
-**In your PR closed workflow** (`on_pr_closed.yaml`):
-
-```yaml
-name: Pull Request - Closed
-on:
-  pull_request:
-    types: [closed]
-
-jobs:
-  promote-timing-cache:
-    if: github.event.pull_request.merged == true
-    runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        project: ["Mobile Chrome", "Mobile Safari"]
-    steps:
-      - name: Restore PR branch cache
-        id: restore
-        uses: actions/cache/restore@v4
-        with:
-          path: playwright-timing.json
-          key: playwright-timing-${{ github.event.pull_request.head.ref }}-${{ matrix.project }}
-
-      - name: Promote to main cache
-        if: steps.restore.outputs.cache-hit == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: playwright-timing.json
-          key: playwright-timing-main-${{ matrix.project }}-${{ github.run_id }}
-```
+A workflow cannot copy the cache of a pull request to `main` after the merge: it runs on `main`, and the cache of the pull request is out of its reach. If your tests do not run on `main`, keep the timings file somewhere that both can read, such as object storage.
 
 ## Cancellation Handling
 

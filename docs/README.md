@@ -1,36 +1,9 @@
-# Test Orchestrator Documentation
+# Test Orchestrator documentation
 
-Documentation for NSXBet's Playwright and Jest test-distribution packages.
-
-## Documentation Index
-
-### Test-Level Distribution
-
-**[test-level-reporter.md](./test-level-reporter.md)**
-
-- Custom Reporter for exact test filtering
-- Solves shell escaping and substring collision problems
-- ~5 min read
-
-### Playwright External Integration
-
-**[external-integration.md](./external-integration.md)**
-
-- Complete Playwright guide for external repositories
-- GitHub Actions workflow patterns
-- Three-phase workflow (orchestrate → test → merge-timing)
-
-### Jest External Integration
-
-**[jest-external-integration.md](./jest-external-integration.md)**
-
-- Complete Jest 30+ guide for external repositories
-- `setup-jest-orchestrator` and Jest-prefixed Action references
-- File-level sharding by default, with optional exact test-level selection
-- Three-phase workflow (orchestrate → test/run-shard → merge-timing)
-
-## Quick Links
-
-- [Main README](../README.md) - Project overview and quick start
-- [Examples](../examples/) - Working examples including reporter.ts
-- [OpenSpec](../openspec/) - Specifications and change proposals
+| Page                                        | What it has                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [Playwright guide](external-integration.md) | The configuration, the full workflow, `--last-failed` on a rerun, monorepos, every action |
+| [Jest guide](jest-external-integration.md)  | The full workflow, a custom config, setup files, monorepos, every action                  |
+| [Main README](../README.md)                 | Which package to use, its limits, and the commands for any CI                             |
+| [Examples](../examples/)                    | The projects that the end-to-end workflows run                                            |
+| [OpenSpec](../openspec/)                    | The requirements, and the changes in progress                                             |

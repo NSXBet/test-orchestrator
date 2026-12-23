@@ -1,183 +1,195 @@
-# NSXBet Test Orchestrator
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-hero-dark.svg">
+  <img src=".github/assets/banner-hero-light.svg" alt="test-orchestrator: split tests across CI shards by time, not by file count. Each run measures the tests, and the next run plans with the times. For Playwright 1.56 or newer and Jest 30, in any CI, on npm. MIT license." width="100%">
+</picture>
 
-Test Orchestrator is NSXBet's monorepo for publishable JavaScript and TypeScript
-packages that distribute test suites across CI shards using historical timing
-data. It currently supports Playwright and Jest, preserving the workflow and
-reporting semantics of each framework instead of forcing them through a shared
-runtime abstraction.
+<p align="center">
+  <a href="#does-it-fit"><b>Does it fit?</b></a>&nbsp;·&nbsp;
+  <a href="#playwright"><b>Playwright</b></a>&nbsp;·&nbsp;
+  <a href="#jest"><b>Jest</b></a>&nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a>&nbsp;·&nbsp;
+  <a href="#github-actions">GitHub Actions</a>&nbsp;·&nbsp;
+  <a href="#development">Development</a>&nbsp;·&nbsp;
+  <a href="#license">License</a>
+</p>
 
-Packages live in `packages/<module>`, are independently versioned, and are
-published publicly under the `@nsxbet` scope on npmjs. The repository also
-contains root-level GitHub composite Actions and consumer fixtures that exercise
-each package end to end.
+# test-orchestrator
 
-## Packages
+Two command-line tools, one for Playwright and one for Jest, that split a test suite across CI shards by how long each test took before. They are for teams whose slowest shard finishes long after the others.
 
-| Package                                                                           | Description                                                                                                               | Status       |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| [`@nsxbet/playwright-orchestrator`](./packages/playwright-orchestrator/README.md) | Timing-aware Playwright sharding with native `--test-list` filtering and clean Playwright reports.                        | Stable       |
-| [`@nsxbet/jest-orchestrator`](./packages/jest-orchestrator/README.md)             | Timing-aware Jest 30+ sharding, file-level by default, with exact allowlist selection for opt-in test-level distribution. | Experimental |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-does-it-fit-dark.svg">
+  <img src=".github/assets/section-does-it-fit-light.svg" alt="Does it fit?: test-orchestrator / requirements and limits" width="100%">
+</picture>
 
-## `@nsxbet/playwright-orchestrator` at a glance
+## Does it fit?
 
-Playwright's built-in `--shard` distributes files rather than work duration.
-The orchestrator learns durations from prior reports, balances tests with the
-CKK algorithm and fast LPT fallback, then writes Playwright `--test-list`
-content for each shard. Playwright itself removes unassigned tests before
-execution, so standard HTML, JSON, blob, and GitHub reporters remain natively
-clean.
+| Your suite | Package                                                               | It needs                             | It splits by                                            | Status       |
+| ---------- | --------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------- | ------------ |
+| Playwright | [`@nsxbet/playwright-orchestrator`](packages/playwright-orchestrator) | Playwright 1.56 or newer, Node.js 20 | Test, and it tries to keep the tests of a file together | Stable       |
+| Jest       | [`@nsxbet/jest-orchestrator`](packages/jest-orchestrator)             | Jest 30 with jest-circus, Node.js 22 | File, or test with `--level test`                       | Experimental |
 
-```bash
-npx playwright test --list --reporter=json --project chromium > test-list.json
-npx playwright-orchestrator assign \
-  --test-list test-list.json \
-  --timing-file timing-data.json \
-  --shards 4 > assignment.json
+Both packages are public on npmjs.com, so you can install them without a token or an account.
+
+They work in any CI: every command reads and writes files. Your CI must provide parallel jobs, a number for each shard, a way to pass files between jobs, and a place to keep the timings file for the next run. The examples also use `jq`.
+
+Check these limits first:
+
+- **You store the timings.** The tools do not upload anything. Keep one JSON file between runs, in the cache of your CI for example.
+- **The first run has no timings.** Each test counts as 30 seconds in Playwright and 10 seconds in Jest, so the split is by number of tests.
+- **Playwright: plan one project at a time.** The plan does not record the project. With two projects in one list, the same test can go to two shards and run twice.
+- **Jest: a failed test does not fail `run-shard`.** The command exits with 0. The [example](#jest) reads the report to fail the job.
+- **Jest: your setup files and the path of the code need care.** The [notes below the example](#jest) say how.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-playwright-dark.svg">
+  <img src=".github/assets/section-playwright-light.svg" alt="Playwright: test-orchestrator / list, assign, extract" width="100%">
+</picture>
+
+## Playwright
+
+Write the JSON report to a file in your `playwright.config.ts`. Keep it outside `playwright-report/`, because the HTML reporter empties that folder:
+
+```ts
+reporter: [["json", { outputFile: "results.json" }], ["html"]],
 ```
 
-See [`@nsxbet/playwright-orchestrator`](./packages/playwright-orchestrator/README.md)
-for CLI usage and [`docs/external-integration.md`](./docs/external-integration.md)
-for a complete GitHub Actions integration.
+Install the CLI with `npm install --save-dev @nsxbet/playwright-orchestrator`. Then the flow is three jobs:
 
-## `@nsxbet/jest-orchestrator` at a glance
+```sh
+# 1. One job makes the plan
+npx playwright test --list --reporter=json --project=chromium > test-list.json
+npx playwright-orchestrator assign --test-list test-list.json --timing-file timings.json --shards 4 > plan.json
 
-Jest's default sharding also balances file count. The Jest orchestrator uses
-per-test duration history but schedules complete files by default, avoiding
-unnecessary repeated file setup. Pass `--level test` when a large file needs to
-be split; an exact `(file, fullName)` allowlist shim performs the selection
-without regex matching and verifies after execution that the assigned test
-occurrences are exactly those Jest executed.
+# 2. Four parallel jobs, each with its own SHARD, from 1 to 4
+jq -er ".testListFiles[\"$SHARD\"]" plan.json > shard.txt
+npx playwright test --project=chromium --test-list shard.txt
+npx playwright-orchestrator extract-timing --report-file results.json --project chromium --output-file times-$SHARD.json
 
-```bash
-npx jest-orchestrator discover --root . --output jest-tests.json
-npx jest-orchestrator assign \
-  --manifest jest-tests.json \
-  --timings jest-timing.json \
-  --shards 4 \
-  --output assignment.json
+# 3. One job updates the timings
+npx playwright-orchestrator merge-timing --existing timings.json --new times-*.json --output timings.json
 ```
 
-See [`@nsxbet/jest-orchestrator`](./packages/jest-orchestrator/README.md) for
-CLI usage and [`docs/jest-external-integration.md`](./docs/jest-external-integration.md)
-for the full GitHub Actions integration.
+Job 2 needs `plan.json`, and job 3 needs every `times-*.json`. Run `extract-timing` even when a test failed, or the times of that shard are lost. A shard can get no tests: Playwright then runs none and passes.
+
+The [Playwright guide](docs/external-integration.md) has `--last-failed` on a rerun, monorepos, and more than one project.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-jest-dark.svg">
+  <img src=".github/assets/section-jest-light.svg" alt="Jest: test-orchestrator / discover, assign, verify" width="100%">
+</picture>
+
+## Jest
+
+Install the CLI with `npm install --save-dev @nsxbet/jest-orchestrator`. The flow is the same three jobs:
+
+```sh
+# 1. One job makes the plan
+npx jest-orchestrator discover --root . --output tests.json
+npx jest-orchestrator assign --manifest tests.json --timings timings.json --shards 4 --output plan.json
+
+# 2. Four parallel jobs, each with its own SHARD, from 1 to 4
+npx jest-orchestrator run-shard --root . --assignment plan.json --shard $SHARD --output times-$SHARD.json --report-output report.json
+test ! -f report.json || jq -e .success report.json
+
+# 3. One job updates the timings
+npx jest-orchestrator merge-timing --existing timings.json --new times-*.json --output timings.json
+```
+
+- **Keep the `jq` line.** `run-shard` exits with 0 when a test fails, and this line fails the job. A shard without tests writes no report, and passes.
+- **Check out the code at the same path in every job.** The plan and the timings have absolute paths, so timings from your machine do not match the ones of the CI.
+- **Pass your setup files again.** `run-shard` replaces the `setupFilesAfterEnv` of your config: [how to do it](docs/jest-external-integration.md#setup-files).
+
+`run-shard` compares what Jest executed with the plan. It exits with 2 when a planned test did not run, or when another one did.
+
+The [Jest guide](docs/jest-external-integration.md) has custom configs, monorepos, and how to show failures as GitHub annotations.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-how-it-works-dark.svg">
+  <img src=".github/assets/section-how-it-works-light.svg" alt="How it works: test-orchestrator / learn, estimate, split" width="100%">
+</picture>
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/diagram-timings-dark.svg">
+  <img src=".github/assets/diagram-timings-light.svg" alt="The times of one run plan the next. The plan job reads the list of tests and the timings file of the last run, and gives tests to the shards by time, longest first. The shards run in parallel. In the example, four shards have two to four tests of different lengths, and all four take the same time. Each shard writes one file of times. The merge keeps 70% of the old time and adds 30% of the new one, and the result is saved as the timings file of the next run. The first run has no times, so every test counts the same." width="100%">
+</picture>
+
+One job makes the plan for all the shards. The shards run it and measure each test. The last job adds the measurements to the timings file, and the next run plans with it.
+
+- **Learn.** The new time of a test is 30% of the last measurement and 70% of the old value. One slow run does not change the plan much. `--alpha` changes the 30%.
+- **Estimate.** A test without history gets the average of its file, then the average of the suite.
+- **Split.** Tests go from the longest to the shortest, each one to the shard with the least work. For small inputs, the tools also search for a better split, for up to 500 ms: up to 50 tests in Playwright, and `--level test` in Jest.
+- **Keep files together.** In Playwright, opening a file in one more shard has a cost, so the tests of a file tend to stay together. `--no-file-affinity` turns this off.
+- **Select.** Playwright gets the tests through its own `--test-list` option, so your config, fixtures and reports do not change. Jest has no such option: a setup file marks every test outside the plan as skipped, by exact name.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-github-actions-dark.svg">
+  <img src=".github/assets/section-github-actions-light.svg" alt="GitHub Actions: test-orchestrator / the same steps as actions" width="100%">
+</picture>
 
 ## GitHub Actions
 
-The repository preserves framework-specific Actions rather than changing the
-existing Playwright contracts:
+The repository has public actions for the same steps, and each guide has a complete workflow to copy: [Playwright](docs/external-integration.md#complete-workflow) and [Jest](docs/jest-external-integration.md#complete-workflow). The guides also say [which version to use](docs/external-integration.md#versioning).
 
-| Framework  | Setup                                                                   | Orchestrate                                               | Shard / timing flow                                                                                                                                                  |
-| ---------- | ----------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Playwright | [`setup-orchestrator`](./.github/actions/setup-orchestrator/)           | [`orchestrate`](./.github/actions/orchestrate/)           | [`get-shard`](./.github/actions/get-shard/) → Playwright → [`extract-timing`](./.github/actions/extract-timing/) → [`merge-timing`](./.github/actions/merge-timing/) |
-| Jest       | [`setup-jest-orchestrator`](./.github/actions/setup-jest-orchestrator/) | [`jest-orchestrate`](./.github/actions/jest-orchestrate/) | [`jest-get-shard`](./.github/actions/jest-get-shard/) → `run-shard` → [`jest-merge-timing`](./.github/actions/jest-merge-timing/)                                    |
+| Step                     | Playwright                                                                 | Jest                                                                 |
+| ------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Install the CLI          | [`setup-orchestrator`](.github/actions/setup-orchestrator)                 | [`setup-jest-orchestrator`](.github/actions/setup-jest-orchestrator) |
+| Make the plan            | [`orchestrate`](.github/actions/orchestrate)                               | [`jest-orchestrate`](.github/actions/jest-orchestrate)               |
+| Read the plan of a shard | [`get-shard`](.github/actions/get-shard)                                   | [`jest-get-shard`](.github/actions/jest-get-shard), optional         |
+| Run and measure          | `playwright test`, then [`extract-timing`](.github/actions/extract-timing) | `jest-orchestrator run-shard`                                        |
+| Update the timings       | [`merge-timing`](.github/actions/merge-timing)                             | [`jest-merge-timing`](.github/actions/jest-merge-timing)             |
 
-Jest `run-shard` is deliberately both the execution and timing-extraction step:
-it must launch Jest to load the exact-selection shim, and therefore owns the
-JSON report from which it writes the shard timing artifact.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-development-dark.svg">
+  <img src=".github/assets/section-development-light.svg" alt="Development: test-orchestrator / build and test" width="100%">
+</picture>
 
-## Prerequisites
+## Development
 
-[Mise](https://mise.jdx.dev/) manages the pinned project toolchain, including
-Bun. Install Mise, then install project tools and dependencies:
+[Mise](https://mise.jdx.dev/) installs the pinned version of Bun:
 
 ```sh
 mise install
 bun install --frozen-lockfile
 ```
 
-The package README documents framework-specific peer dependencies:
+| Command                | What it does                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `bun run format:check` | Checks the format with Oxfmt. `bun run format` fixes it                                    |
+| `bun run lint`         | Runs Oxlint in each package                                                                |
+| `bun run type-check`   | Runs `tsc` in each package                                                                 |
+| `bun run test`         | Runs the tests of both packages                                                            |
+| `bun run build`        | Builds both packages                                                                       |
+| `make package-dry-run` | Shows the files that each package would publish                                            |
+| `make act-e2e`         | Runs the Playwright example workflow, with Docker and [act](https://github.com/nektos/act) |
+| `make act-e2e-jest`    | Runs the Jest example workflow, with Docker and act                                        |
 
-- Playwright integration requires Playwright 1.56+ for `--test-list`.
-- Jest integration requires Jest 30+ with the default jest-circus runner.
+CI runs the first five on each pull request. It also publishes each changed package to a local registry and installs it. `make help` lists the other targets, but not the `act-e2e` ones.
 
-## Validate the repository
+Three rules guide a change:
 
-Run the same workspace checks as CI before opening a pull request:
+- **Keep the frameworks apart.** Each package follows the discovery, selection and reports of its framework.
+- **Work with files.** The packages and the actions never choose where the timings live.
+- **Keep the action paths.** Other repositories call them. New Jest actions start with `jest-`.
 
-```sh
-bun run format:check
-bun run lint
-bun run type-check
-bun run test
-bun run build
-```
+Run `bun run changeset` when a change reaches the users of a package. After the merge to `main`, the release workflow opens a pull request named `chore: release`. Merging that one publishes to npm. Each package has its own version.
 
-For formatting fixes, run:
+| Path                                  | What                                                                |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| [`packages/`](packages)               | The two CLIs, with a changelog each                                 |
+| [`.github/actions/`](.github/actions) | The public actions                                                  |
+| [`examples/`](examples)               | Small projects that the end-to-end workflows run                    |
+| [`docs/`](docs/README.md)             | The integration guides                                              |
+| [`openspec/`](openspec)               | The requirements, and the changes in progress                       |
+| [`AGENTS.md`](AGENTS.md)              | The internals of the Playwright package, and rules for contributors |
 
-```sh
-bun run format
-```
-
-Use `make help` for package checks, dry-run packaging, and local Act targets.
-The primary end-to-end targets are:
-
-```sh
-make act-e2e                 # Basic Playwright workflow
-make act-e2e-monorepo        # Monorepo Playwright workflow
-make act-e2e-jest            # Basic Jest workflow
-make act-e2e-jest-monorepo   # Tarball-based monorepo Jest workflow
-```
-
-## Development model
-
-- **Framework-native packages.** Add framework behavior in its package; do not
-  erase meaningful differences in discovery, selection, report, or timing
-  contracts.
-- **Storage-agnostic orchestration.** Packages and Actions work with files.
-  Consumers choose GitHub cache, artifacts, S3, or another persistence layer.
-- **Explicit fallback or verification.** Playwright retains native-shard
-  fallback. Jest validates exact allowlist execution because native sharding
-  cannot safely reproduce a test-level plan.
-- **Public Action compatibility.** Existing Playwright Action paths remain
-  stable. New Jest Actions are explicitly `jest-*` namespaced.
-- **Release discipline.** Add a Changeset for every consumer-visible package
-  change.
-
-## Repository layout
-
-```text
-packages/
-  playwright-orchestrator/  # Publishable Playwright CLI package
-  jest-orchestrator/        # Publishable Jest CLI package
-.github/actions/            # Public composite Actions
-.github/workflows/          # CI, release, and framework E2E workflows
-examples/                   # Basic and monorepo consumer fixtures
-openspec/                   # Current specs and approved change proposals
-docs/                       # Framework integration guides
-```
-
-## Tooling
-
-| Tool                                                                                                            | Responsibility                                                        |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| [Bun](https://bun.sh/)                                                                                          | Workspaces, package management, scripts, and package tests.           |
-| [Turborepo](https://turbo.build/)                                                                               | Repository-wide build, lint, type-check, and test orchestration.      |
-| [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) / [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) | Linting and formatting.                                               |
-| [Lefthook](https://lefthook.dev/) / lint-staged                                                                 | Fast staged-file checks at commit time.                               |
-| [Changesets](https://github.com/changesets/changesets)                                                          | Independent package versioning and release pull requests.             |
-| GitHub Actions                                                                                                  | CI, E2E fixtures, npm publication validation, and releases from main. |
-
-## Releases
-
-The workspace root is private. Changesets version and publish
-`@nsxbet/playwright-orchestrator` and `@nsxbet/jest-orchestrator` to the public
-npm registry from `main`. Published packages declare their own public npm
-metadata, CLI binary, exports, and peer dependencies.
-
-Use a tagged release for external Actions once the relevant package is
-published. The examples intentionally use `@main` to demonstrate the current
-repository contract.
-
-## Documentation and decisions
-
-- [Documentation index](./docs/README.md)
-- [Playwright external integration](./docs/external-integration.md)
-- [Jest external integration](./docs/jest-external-integration.md)
-- [Playwright external workflow template](./examples/external-workflow.yml)
-- [Jest external workflow template](./examples/jest-external-workflow.yml)
-- [OpenSpec](./openspec/) — current requirements and change proposals
-- [Contributor guidance](./AGENTS.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-license-dark.svg">
+  <img src=".github/assets/section-license-light.svg" alt="License: test-orchestrator / MIT" width="100%">
+</picture>
 
 ## License
 
-Individual published packages declare their own license metadata.
+MIT. See [LICENSE](LICENSE).

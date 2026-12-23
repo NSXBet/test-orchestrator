@@ -1,0 +1,27 @@
+AGENTS.md
+  s_2441a4377d6c0b::t_57d59fe80cd0cf 25,262-264,284,298-301
+examples/basic/README.md
+  s_2441a4377d6c0b::t_a989a966211203 90
+examples/monorepo/README.md
+  s_2441a4377d6c0b::t_c5c637dd5da8f9 50,68
+openspec/specs/orchestration/spec.md
+  s_2441a4377d6c0b::t_aa45d47f188427 171
+packages/playwright-orchestrator/README.md
+  s_2441a4377d6c0b::t_28cf3b5f8657ea 214-219,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4bcf93ef25767321993ffadf0bb4ce125461f577",
+  "prompts": {},
+  "sessions": {
+    "s_2441a4377d6c0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4384f2ab-7f98-4d58-9770-d997de0f0cc5",
+        "model": "unknown"
+      },
+      "human_author": "gtkatakura <gt.katakura@gmail.com>"
+    }
+  }
+}

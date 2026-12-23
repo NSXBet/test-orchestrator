@@ -11,8 +11,17 @@ orchestrator's `run-shard` command loads an exact allowlist shim before test
 execution. It selects `(file, fullName)` pairs exactly, then verifies after the
 run that every assigned test occurrence ran and no unassigned occurrence did.
 
-> **Requirements:** Jest 30+ with the default jest-circus runner, Node 20+, and
+> **Requirements:** Jest 30+ with the default jest-circus runner, Node 22+, and
 > a project-local Jest installation.
+
+The [README](../README.md#jest) has the same flow as plain commands, for any CI. This
+page has a complete workflow for GitHub Actions, every action, and the cases that need
+more.
+
+The actions are at `@v0.2.1`, the last release. The release workflow can move a tag:
+to get a version that never changes, use the commit
+`27dc8c7bb966f7f65a9027a6812148a072880016`. The tag does not choose the version of
+the CLI: `setup-jest-orchestrator` installs the newest one, unless you pass `version`.
 
 ## Actions
 
@@ -53,11 +62,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
 
-      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@main
+      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@v0.2.1
         with:
           version: "" # latest; pin a released version in production
 
@@ -75,7 +84,7 @@ jobs:
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
       - id: orchestrate
-        uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@main
+        uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@v0.2.1
         with:
           root: .
           timing-file: ${{ env.TIMING_FILE }}
@@ -99,11 +108,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
 
-      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@main
+      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@v0.2.1
 
       - uses: actions/download-artifact@v4
         with:
@@ -111,7 +120,7 @@ jobs:
           path: .orchestration
 
       - id: shard
-        uses: NSXBet/test-orchestrator/.github/actions/jest-get-shard@main
+        uses: NSXBet/test-orchestrator/.github/actions/jest-get-shard@v0.2.1
         with:
           assignment-file: .orchestration/assignment.json
           shard-index: ${{ matrix.shard }}
@@ -127,6 +136,19 @@ jobs:
             --shard ${{ matrix.shard }} \
             --output shard-timing-${{ matrix.shard }}.json \
             --report-output shard-report-${{ matrix.shard }}.json
+
+      # run-shard exits with 0 when a test fails, so read the report.
+      # A shard without tests writes no report.
+      - name: Fail the job when a test failed
+        run: |
+          REPORT=shard-report-${{ matrix.shard }}.json
+          if [ -f "$REPORT" ]; then
+            jest-orchestrator annotate --report "$REPORT" \
+              --assignment .orchestration/assignment.json \
+              --shard ${{ matrix.shard }} \
+              --summary-append "$GITHUB_STEP_SUMMARY"
+            jq -e .success "$REPORT"
+          fi
 
       - uses: actions/upload-artifact@v4
         if: success() || failure()
@@ -144,9 +166,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@main
+      - uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@v0.2.1
 
       - uses: actions/cache/restore@v4
         with:
@@ -165,7 +187,7 @@ jobs:
           merge-multiple: true
           path: timing-artifacts
 
-      - uses: NSXBet/test-orchestrator/.github/actions/jest-merge-timing@main
+      - uses: NSXBet/test-orchestrator/.github/actions/jest-merge-timing@v0.2.1
         with:
           existing-file: ${{ env.TIMING_FILE }}
           new-files: timing-artifacts/shard-timing-*.json
@@ -185,7 +207,7 @@ jobs:
 Installs and caches the `jest-orchestrator` CLI from npm.
 
 ```yaml
-- uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@main
+- uses: NSXBet/test-orchestrator/.github/actions/setup-jest-orchestrator@v0.2.1
   with:
     version: "" # optional package version; latest when blank
 ```
@@ -199,13 +221,25 @@ exists, new tests use the same-file average, then the global average, before
 falling back to 10 seconds.
 
 ```yaml
-- uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@main
+- uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@v0.2.1
   with:
     root: . # required Jest project root
     timing-file: jest-timing.json # required path; may not exist yet
     shards: 4 # required total shard count
     level: file # optional; this is the default
-    jest-args: "--config jest.config.js" # optional discovery arguments
+    jest-args: "--jest-args=--config=jest.ci.config.js" # optional, see below
+```
+
+The Action adds `jest-args` to the `discover` command as it is, so the value must
+use the `--jest-args=` flag of the CLI. A plain `--config jest.ci.config.js` fails with
+`Nonexistent flag: --config`. Give the same arguments to `run-shard`:
+
+```sh
+jest-orchestrator run-shard --root . \
+  --assignment .orchestration/assignment.json \
+  --shard 1 \
+  --output shard-timing-1.json \
+  --jest-args "--config jest.ci.config.js"
 ```
 
 Outputs:
@@ -220,7 +254,7 @@ It returns `assignment-file` as a convenience for the subsequent `run-shard`
 command.
 
 ```yaml
-- uses: NSXBet/test-orchestrator/.github/actions/jest-get-shard@main
+- uses: NSXBet/test-orchestrator/.github/actions/jest-get-shard@v0.2.1
   with:
     assignment-file: .orchestration/assignment.json
     shard-index: 1
@@ -233,11 +267,27 @@ to install its exact selection shim, so it owns the resulting JSON report. It
 simultaneously executes the assigned tests, verifies exact coverage, and writes
 the per-shard timing artifact.
 
-- Jest test failures cause exit code `1` after the report/artifact is written.
-- Infrastructure or exact-selection verification failures cause a non-`0`/`1`
-  failure and must fail the job.
+- Test failures do not change the exit code: `run-shard` exits with `0` when every
+  planned test ran, passed or failed. Read `success` in the `--report-output` file to
+  fail the job, as the workflow above does.
+- A planned test that did not run, or one outside the plan that did, exits with `2`.
+- A shard without tests exits with `0`, and writes the timing artifact but no report.
 - Static `test.skip` and `test.todo` entries remain in the plan but do not add a
   timing measurement because Jest does not execute them.
+
+### Setup files
+
+`run-shard` starts Jest with `--setupFilesAfterEnv` to load its selection file. That
+option replaces the `setupFilesAfterEnv` of your Jest config, so your own setup does
+not run. Pass your files again, and Jest loads both:
+
+```sh
+jest-orchestrator run-shard --root . \
+  --assignment .orchestration/assignment.json \
+  --shard 1 \
+  --output shard-timing-1.json \
+  --jest-args "--setupFilesAfterEnv ./jest.setup.js"
+```
 
 ### `annotate`
 
@@ -253,13 +303,16 @@ jest-orchestrator annotate \
   --summary-append "$GITHUB_STEP_SUMMARY"
 ```
 
+`annotate` exits with `0` even when the report has failures.
+
 ### `jest-merge-timing`
 
 Merges timing artifacts with EMA (default alpha `0.3`). Supply the discovery
-manifest to prune identities removed from the current suite.
+manifest to prune identities removed from the current suite, and the ones that did
+not run in the last 30 days. Without it, nothing is pruned.
 
 ```yaml
-- uses: NSXBet/test-orchestrator/.github/actions/jest-merge-timing@main
+- uses: NSXBet/test-orchestrator/.github/actions/jest-merge-timing@v0.2.1
   with:
     existing-file: jest-timing.json # optional
     new-files: "timing-artifacts/shard-timing-*.json"
@@ -272,10 +325,11 @@ manifest to prune identities removed from the current suite.
 Set `root` to the directory containing the target Jest configuration, and run
 `run-shard --root` from that same directory. Jest reports normalized absolute
 file paths in the manifest, so the assignment artifact stays valid across the
-orchestrate and matrix jobs.
+orchestrate and matrix jobs. The timings use the same absolute paths, so a file
+measured in another folder or on your machine does not match.
 
 ```yaml
-- uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@main
+- uses: NSXBet/test-orchestrator/.github/actions/jest-orchestrate@v0.2.1
   with:
     root: apps/web
     timing-file: jest-timing.json
@@ -299,10 +353,12 @@ test-level plan.
 
 ## Cache strategy for pull requests
 
-Use one branch-specific cache key per project/configuration, with a fallback to
-`main`. After a merged PR, promote the branch timing cache to a `main` key. This
-avoids concurrent PR writes racing on the same cache while letting new branches
-start from established timing history.
+GitHub lets a pull request restore the caches of `main`, but `main` cannot restore the
+ones of a pull request. Let the workflow run on each push to `main`, as the one above
+does: that run saves the timings that new pull requests start from. The
+[Playwright guide](external-integration.md#cache-strategy-for-prs) has the details.
+
+If you have more than one Jest config, use one cache key for each.
 
 Use `if: success() || failure()` for timing artifact upload and merge steps so
 failed test reports still improve timing data, but cancellation does not run

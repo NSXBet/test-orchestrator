@@ -1,2 +1,85 @@
 [tools]
 bun = "1.3.6"
+
+# `install` is a mise command, so the workspace install task is `setup`.
+[tasks.setup]
+description = "Install workspace dependencies"
+run = "bun install"
+
+[tasks.lint]
+description = "Lint workspace packages"
+run = "bun run lint"
+
+[tasks.format]
+description = "Format repository files"
+run = "bun run format"
+
+[tasks.format-check]
+description = "Check repository formatting"
+run = "bun run format:check"
+
+[tasks.typecheck]
+description = "Type-check workspace packages"
+run = "bun run type-check"
+
+[tasks.test]
+description = "Run workspace unit tests"
+run = "bun run test"
+
+[tasks.build]
+description = "Build workspace packages"
+run = "bun run build"
+
+[tasks.clean]
+description = "Remove generated workspace artifacts"
+run = "rm -rf node_modules .turbo packages/*/dist packages/*/tsconfig.tsbuildinfo .timing-cache"
+
+[tasks.package-dry-run]
+description = "Inspect all publishable package contents"
+depends = ["build"]
+run = [
+  "cd packages/playwright-orchestrator && npm pack --dry-run",
+  "cd packages/jest-orchestrator && npm pack --dry-run",
+]
+
+[tasks.example-install]
+description = "Install basic-example dependencies"
+run = "cd examples/basic && npm install && npx playwright install chromium"
+
+[tasks.assign-demo]
+description = "Demo assignment using the basic example test list"
+depends = ["build"]
+run = [
+  "cd examples/basic && npx playwright test --list --reporter=json > test-list.json",
+  'echo "=== Test Assignment Demo (3 shards) ==="',
+  "./packages/playwright-orchestrator/bin/run.js assign --test-list ./examples/basic/test-list.json --shards 3 --output-format text --verbose",
+]
+
+# GitHub Actions local testing. scripts/act.sh pins act and fetches it on first use.
+[tasks.act-check]
+description = "Verify that act and its Docker daemon are available"
+run = "sh scripts/act.sh"
+
+[tasks.act-test]
+description = "Run the CI workflow locally"
+run = "sh scripts/act.sh pull_request -W .github/workflows/ci.yml"
+
+[tasks.act-e2e]
+description = "Run the basic Playwright E2E workflow locally"
+run = "sh scripts/act.sh workflow_dispatch -W .github/workflows/e2e-example.yml --artifact-server-path /tmp/act-artifacts"
+
+[tasks.act-e2e-monorepo]
+description = "Run the monorepo Playwright E2E workflow locally"
+run = "sh scripts/act.sh workflow_dispatch -W .github/workflows/e2e-monorepo.yml --artifact-server-path /tmp/act-artifacts"
+
+[tasks.act-e2e-jest]
+description = "Run the basic Jest E2E workflow locally"
+run = "sh scripts/act.sh workflow_dispatch -W .github/workflows/e2e-jest-example.yml --artifact-server-path /tmp/act-artifacts"
+
+[tasks.act-e2e-jest-monorepo]
+description = "Run the monorepo Jest E2E workflow locally"
+run = "sh scripts/act.sh workflow_dispatch -W .github/workflows/e2e-jest-monorepo.yml --artifact-server-path /tmp/act-artifacts"
+
+[tasks.act-publish]
+description = "Run Verdaccio publication validation locally"
+run = "sh scripts/act.sh pull_request -W .github/workflows/ci.yml -j test-publish --artifact-server-path /tmp/act-artifacts"

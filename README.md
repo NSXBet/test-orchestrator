@@ -148,25 +148,25 @@ The repository has public actions for the same steps, and each guide has a compl
 
 ## Development
 
-[Mise](https://mise.jdx.dev/) installs the pinned version of Bun:
+[Mise](https://mise.jdx.dev/) installs the pinned version of Bun and runs the tasks:
 
 ```sh
 mise install
-bun install --frozen-lockfile
+mise run setup
 ```
 
-| Command                | What it does                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| `bun run format:check` | Checks the format with Oxfmt. `bun run format` fixes it                                    |
-| `bun run lint`         | Runs Oxlint in each package                                                                |
-| `bun run type-check`   | Runs `tsc` in each package                                                                 |
-| `bun run test`         | Runs the tests of both packages                                                            |
-| `bun run build`        | Builds both packages                                                                       |
-| `make package-dry-run` | Shows the files that each package would publish                                            |
-| `make act-e2e`         | Runs the Playwright example workflow, with Docker and [act](https://github.com/nektos/act) |
-| `make act-e2e-jest`    | Runs the Jest example workflow, with Docker and act                                        |
+| Command                    | What it does                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `mise run format-check`    | Checks the format with Oxfmt. `mise run format` fixes it                                   |
+| `mise run lint`            | Runs Oxlint in each package                                                                |
+| `mise run typecheck`       | Runs `tsc` in each package                                                                 |
+| `mise run test`            | Runs the tests of both packages                                                            |
+| `mise run build`           | Builds both packages                                                                       |
+| `mise run package-dry-run` | Shows the files that each package would publish                                            |
+| `mise run act-e2e`         | Runs the Playwright example workflow, with Docker and [act](https://github.com/nektos/act) |
+| `mise run act-e2e-jest`    | Runs the Jest example workflow, with Docker and act                                        |
 
-CI runs the first five on each pull request. It also publishes each changed package to a local registry and installs it. `make help` lists the other targets, but not the `act-e2e` ones.
+CI makes the first five checks on each pull request. It also publishes each changed package to a local registry and installs it. `mise tasks` lists every task. The `act` tasks need Docker, and download act on the first use.
 
 Three rules guide a change:
 

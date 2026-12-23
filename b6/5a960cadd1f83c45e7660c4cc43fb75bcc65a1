@@ -1,0 +1,49 @@
+.changeset/brave-shards-fail.md
+  s_2441a4377d6c0b::t_62c09029b787d2 1-13
+.github/workflows/e2e-jest-example.yml
+  s_2441a4377d6c0b::t_ac4a952e84d92f 146-148
+README.md
+  s_2441a4377d6c0b::t_5c6852ed47e7ce 30,34,41,91,97,99-101
+docs/external-integration.md
+  s_2441a4377d6c0b::t_33e7d638ec5293 41-42
+docs/jest-external-integration.md
+  s_2441a4377d6c0b::t_2c1a53b0c559ff 14,21,141-142,269-271,273-274,281-284
+openspec/changes/add-jest-orchestrator/specs/jest-orchestration/spec.md
+  s_2441a4377d6c0b::t_e14736eb1e614a 24-63
+packages/jest-orchestrator/README.md
+  s_2441a4377d6c0b::t_d6f65f7cc94329 5,55,65-70,188-205,218-224
+packages/jest-orchestrator/__tests__/core.test.ts
+  s_2441a4377d6c0b::t_1aab2a36197e08 154
+packages/jest-orchestrator/__tests__/run-shard.test.ts
+  s_2441a4377d6c0b::t_7b2057e3cba9ee 1-358
+packages/jest-orchestrator/package.json
+  s_2441a4377d6c0b::t_b0baa654a08191 60
+packages/jest-orchestrator/src/commands/run-shard.ts
+  s_2441a4377d6c0b::t_5675be882b49d3 12,64,78-81
+packages/jest-orchestrator/src/core/discovery.ts
+  s_2441a4377d6c0b::t_0ecb3ebd9dd6f9 112-137
+packages/jest-orchestrator/src/core/runner.ts
+  s_2441a4377d6c0b::t_c244be8cd4efeb 5,16-17,36,38,40-41,47-52,54,67-68,71,77,95,97-98,106-128,130-137,140-142,149-154,170-172,182-184,191-193,216,219,222,227-257,279-309
+packages/jest-orchestrator/src/jest-runner/selection-shim.cjs
+  s_2441a4377d6c0b::t_bbf3864a25007e 4,21,23,32,72,76,84,97,108,114,117-118
+packages/jest-orchestrator/src/jest-runner/test-runner.cjs
+  s_2441a4377d6c0b::t_7a7a64e0df157d 1-52
+packages/jest-orchestrator/tsconfig.json
+  s_2441a4377d6c0b::t_2aa5e3d0b29980 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b65a960cadd1f83c45e7660c4cc43fb75bcc65a1",
+  "prompts": {},
+  "sessions": {
+    "s_2441a4377d6c0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4384f2ab-7f98-4d58-9770-d997de0f0cc5",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "gtkatakura <gt.katakura@gmail.com>"
+    }
+  }
+}

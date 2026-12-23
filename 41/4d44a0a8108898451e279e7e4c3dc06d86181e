@@ -1,0 +1,25 @@
+AGENTS.md
+  s_2441a4377d6c0b::t_b40cbe481145b8 477
+README.md
+  s_2441a4377d6c0b::t_0153454aa27742 151,155,158-169
+mise.toml
+  s_2441a4377d6c0b::t_e71eedd5df000f 3-85
+scripts/act.sh
+  s_2441a4377d6c0b::t_ce1a03671dea44 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "414d44a0a8108898451e279e7e4c3dc06d86181e",
+  "prompts": {},
+  "sessions": {
+    "s_2441a4377d6c0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4384f2ab-7f98-4d58-9770-d997de0f0cc5",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "gtkatakura <gt.katakura@gmail.com>"
+    }
+  }
+}
